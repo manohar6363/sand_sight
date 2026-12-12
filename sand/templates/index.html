@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SandSight</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+    margin:0;
+    background:#f4f4f1;
+    color:#222;
+    font-family:Arial,Helvetica,sans-serif;
+}
+header{
+    background:#222;
+    color:#fff;
+    padding:18px 28px;
+}
+.header-inner{
+    max-width:1200px;
+    margin:auto;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+.logo{font-size:22px;font-weight:700}
+.header-note{font-size:13px;color:#ccc}
+main{max-width:1200px;margin:28px auto;padding:0 18px}
+.grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:22px;
+}
+.card{
+    background:#fff;
+    border:1px solid #ddd;
+    border-radius:8px;
+    padding:20px;
+    box-shadow:0 1px 3px rgba(0,0,0,.05);
+}
+h1{font-size:28px;margin:0 0 8px}
+h2{font-size:19px;margin:0 0 16px}
+p{line-height:1.5}
+.muted{color:#666;font-size:14px}
+.camera{
+    background:#111;
+    border-radius:6px;
+    overflow:hidden;
+}
+.camera img{
+    display:block;
+    width:100%;
+    height:auto;
+}
+.camera-controls{
+    display:flex;
+    gap:10px;
+    margin-top:12px;
+}
+button{
+    border:1px solid #bbb;
+    background:#fff;
+    border-radius:6px;
+    padding:10px 15px;
+    cursor:pointer;
+    font-size:14px;
+}
+button:hover{background:#f0f0f0}
+button.primary{
+    background:#333;
+    color:#fff;
+    border-color:#333;
+}
+button.primary:hover{background:#111}
+button:disabled{opacity:.5;cursor:not-allowed}
+input[type=number],input[type=text]{
+    width:100%;
+    padding:9px 10px;
+    border:1px solid #ccc;
+    border-radius:5px;
+    font-size:14px;
+}
+label{
+    display:block;
+    margin:10px 0 5px;
+    font-size:13px;
+    color:#555;
+}
+.two{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+}
+.preview{
+    margin-top:12px;
+    display:none;
+}
+.preview img{
+    width:100%;
+    max-height:300px;
+    object-fit:contain;
+    background:#111;
+    border-radius:6px;
+}
+.message{
+    padding:10px 12px;
+    border-radius:5px;
+    background:#eee;
+    margin-top:12px;
+    font-size:13px;
+    display:none;
+}
+.message.error{background:#f8dddd;color:#8b2222}
+.message.ok{background:#e2f2e5;color:#276438}
+.results{
+    margin-top:22px;
+}
+.metrics{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:12px;
+}
+.metric{
+    border:1px solid #ddd;
+    border-radius:6px;
+    padding:16px;
+    text-align:center;
+}
+.metric .label{font-size:12px;color:#666}
+.metric .value{font-size:25px;font-weight:700;margin-top:5px}
+.images{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:12px;
+    margin-top:15px;
+}
+.images img{
+    width:100%;
+    background:#111;
+    border-radius:5px;
+}
+.image-title{
+    font-size:12px;
+    color:#666;
+    margin-bottom:5px;
+}
+table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:13px;
+}
+th,td{
+    text-align:left;
+    padding:9px;
+    border-bottom:1px solid #ddd;
+}
+.status{
+    font-size:13px;
+    color:#555;
+    margin-top:8px;
+}
+@media(max-width:850px){
+    .grid{grid-template-columns:1fr}
+    .images{grid-template-columns:1fr 1fr}
+}
+@media(max-width:550px){
+    .metrics{grid-template-columns:1fr}
+    .images{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="header-inner">
+        <div class="logo">SandSight</div>
+        <div class="header-note">Sediment grain-size analysis</div>
+    </div>
+</header>
+
+<main>
+
+    <div class="grid">
+
+        <section class="card">
+            <h2>Camera</h2>
+            <p class="muted">
+                Live view from the Raspberry Pi Camera Module 3.
+                Place the sand sample in the camera view and take a photo.
+            </p>
+
+            <div class="camera">
+                <img id="cameraFeed" src="/camera/stream" alt="Camera feed">
+            </div>
+
+            <div class="camera-controls">
+                <button class="primary" id="captureBtn" onclick="capturePhoto()">
+                    Take photo
+                </button>
+
+                <button onclick="focusCamera()">
+                    Refocus
+                </button>
+            </div>
+
+            <div class="status" id="cameraStatus">
+                Camera is running.
+            </div>
+
+            <div class="preview" id="preview">
+                <div class="image-title">Captured image</div>
+                <img id="previewImage" src="" alt="Captured image">
+            </div>
+        </section>
+
+
+        <section class="card">
+            <h2>Analysis settings</h2>
+
+            <p class="muted">
+                Use a known reference length for calibration whenever possible.
+            </p>
+
+            <div class="two">
+                <div>
+                    <label>Reference length (pixels)</label>
+                    <input id="refPx" type="number" placeholder="e.g. 500">
+                </div>
+
+                <div>
+                    <label>Reference length (mm)</label>
+                    <input id="refMm" type="number" placeholder="e.g. 10">
+                </div>
+            </div>
+
+            <label>Pixels per mm</label>
+            <input id="pxPerMm" type="number" value="50" min="1" step="0.5">
+
+            <div class="two">
+                <div>
+                    <label>Latitude (optional)</label>
+                    <input id="lat" type="number" step="0.000001">
+                </div>
+
+                <div>
+                    <label>Longitude (optional)</label>
+                    <input id="lon" type="number" step="0.000001">
+                </div>
+            </div>
+
+            <label>Field notes</label>
+            <input id="notes" type="text" placeholder="Sample location or notes">
+
+            <div style="margin-top:16px">
+                <button class="primary" id="analyseBtn" onclick="runAnalysis()" disabled>
+                    Analyse captured photo
+                </button>
+
+                <button onclick="getGPS()">Get GPS</button>
+            </div>
+
+            <div id="message" class="message"></div>
+        </section>
+
+    </div>
+
+
+    <section class="card results">
+        <h2>Results</h2>
+
+        <div id="emptyResults" class="muted">
+            Take a photo and run the analysis to see the results.
+        </div>
+
+        <div id="resultsArea" style="display:none">
+
+            <div class="metrics">
+                <div class="metric">
+                    <div class="label">D10</div>
+                    <div class="value" id="d10">—</div>
+                    <div class="label">mm</div>
+                </div>
+
+                <div class="metric">
+                    <div class="label">D50</div>
+                    <div class="value" id="d50">—</div>
+                    <div class="label">mm</div>
+                </div>
+
+                <div class="metric">
+                    <div class="label">D90</div>
+                    <div class="value" id="d90">—</div>
+                    <div class="label">mm</div>
+                </div>
+            </div>
+
+            <div id="summary" style="margin-top:15px"></div>
+
+            <div style="margin-top:15px">
+                <button onclick="exportCSV()">Export CSV</button>
+                <button onclick="exportGeoJSON()">Export GeoJSON</button>
+                <button onclick="exportParticles()">Export particle sizes</button>
+            </div>
+
+            <h3 style="margin-top:25px">Analysis images</h3>
+
+            <div class="images">
+                <div>
+                    <div class="image-title">Original + ROI</div>
+                    <img id="imgOriginal">
+                </div>
+
+                <div>
+                    <div class="image-title">Sand ROI</div>
+                    <img id="imgRoi">
+                </div>
+
+                <div>
+                    <div class="image-title">Preprocessed</div>
+                    <img id="imgPrep">
+                </div>
+
+                <div>
+                    <div class="image-title">Segmentation mask</div>
+                    <img id="imgMask">
+                </div>
+
+                <div>
+                    <div class="image-title">Cleaned mask</div>
+                    <img id="imgMaskClean">
+                </div>
+
+                <div>
+                    <div class="image-title">Detected particles</div>
+                    <img id="imgContours">
+                </div>
+            </div>
+
+            <div id="chartBox" style="display:none;margin-top:20px">
+                <h3>Particle-size distribution</h3>
+                <img id="chart" style="width:100%">
+            </div>
+
+        </div>
+    </section>
+
+
+    <section class="card results">
+        <h2>Analysis history</h2>
+
+        <div style="margin-bottom:12px">
+            <button onclick="loadHistory()">Refresh</button>
+            <button onclick="exportCSV()">Export CSV</button>
+        </div>
+
+        <div style="overflow-x:auto">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Sample</th>
+                        <th>Time</th>
+                        <th>D10</th>
+                        <th>D50</th>
+                        <th>D90</th>
+                        <th>Mean</th>
+                        <th>Particles</th>
+                        <th>Class</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody">
+                    <tr>
+                        <td colspan="8">No records yet.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+</main>
+
+
+<script>
+let selectedFile = null;
+let lastSizes = [];
+
+function showMessage(text, type="") {
+    const box = document.getElementById("message");
+    box.textContent = text;
+    box.className = "message " + type;
+    box.style.display = "block";
+}
+
+function focusCamera() {
+    document.getElementById("cameraStatus").textContent =
+        "Autofocus is running continuously.";
+}
+
+async function capturePhoto() {
+    const button = document.getElementById("captureBtn");
+    const status = document.getElementById("cameraStatus");
+
+    button.disabled = true;
+    status.textContent = "Taking photo...";
+
+    try {
+        const response = await fetch("/camera/capture", {
+            method: "POST"
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "Camera capture failed");
+        }
+
+        const imageResponse = await fetch(data.url);
+        const blob = await imageResponse.blob();
+
+        selectedFile = new File(
+            [blob],
+            data.filename,
+            {type: "image/jpeg"}
+        );
+
+        document.getElementById("previewImage").src =
+            URL.createObjectURL(blob);
+
+        document.getElementById("preview").style.display = "block";
+        document.getElementById("analyseBtn").disabled = false;
+
+        status.textContent = "Photo captured: " + data.filename;
+        showMessage("Photo captured successfully.", "ok");
+
+    } catch (error) {
+        status.textContent = "Camera error.";
+        showMessage(error.message, "error");
+    }
+
+    button.disabled = false;
+}
+
+
+async function runAnalysis() {
+    if (!selectedFile) {
+        showMessage("Take a photo first.", "error");
+        return;
+    }
+
+    const button = document.getElementById("analyseBtn");
+    button.disabled = true;
+    button.textContent = "Analysing...";
+
+    const fd = new FormData();
+
+    fd.append("image", selectedFile);
+    fd.append("px_per_mm",
+        document.getElementById("pxPerMm").value || "50");
+    fd.append("ref_px",
+        document.getElementById("refPx").value || "0");
+    fd.append("ref_mm",
+        document.getElementById("refMm").value || "0");
+    fd.append("latitude",
+        document.getElementById("lat").value || "0");
+    fd.append("longitude",
+        document.getElementById("lon").value || "0");
+    fd.append("notes",
+        document.getElementById("notes").value || "");
+
+    // Default ROI values from the original SandSight application.
+    fd.append("roi_top", "0.05");
+    fd.append("roi_bottom", "0.12");
+    fd.append("roi_left", "0.03");
+    fd.append("roi_right", "0.03");
+
+    try {
+        const response = await fetch("/analyze", {
+            method: "POST",
+            body: fd
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(
+                (data.error || "Analysis failed") +
+                (data.issues ? ": " + data.issues.join("; ") : "")
+            );
+        }
+
+        renderResults(data);
+        loadHistory();
+
+        showMessage(
+            "Analysis complete. " +
+            data.result.particle_count +
+            " particles detected.",
+            "ok"
+        );
+
+    } catch (error) {
+        showMessage(error.message, "error");
+    }
+
+    button.disabled = false;
+    button.textContent = "Analyse captured photo";
+}
+
+
+function renderResults(data) {
+    const r = data.result;
+    lastSizes = data.sizes_mm || [];
+
+    document.getElementById("emptyResults").style.display = "none";
+    document.getElementById("resultsArea").style.display = "block";
+
+    document.getElementById("d10").textContent =
+        r.D10 !== null ? r.D10 : "—";
+
+    document.getElementById("d50").textContent =
+        r.D50 !== null ? r.D50 : "—";
+
+    document.getElementById("d90").textContent =
+        r.D90 !== null ? r.D90 : "—";
+
+    document.getElementById("summary").innerHTML =
+        "<p><strong>Particles:</strong> " + r.particle_count +
+        " &nbsp; | &nbsp; <strong>Mean:</strong> " +
+        (r.mean_mm ?? "—") + " mm" +
+        " &nbsp; | &nbsp; <strong>Class:</strong> " +
+        (r.sediment_class || "—") +
+        " &nbsp; | &nbsp; <strong>Sorting:</strong> " +
+        (r.sorting || "—") +
+        "</p>" +
+        (r.warning
+            ? "<p style='color:#8b2222'><strong>Warning:</strong> " +
+              r.warning + "</p>"
+            : "");
+
+    setImage("imgOriginal", data.images.original);
+    setImage("imgRoi", data.images.roi);
+    setImage("imgPrep", data.images.preprocessed);
+    setImage("imgMask", data.images.mask);
+    setImage("imgMaskClean", data.images.mask_clean);
+    setImage("imgContours", data.images.contours);
+
+    if (data.images.chart) {
+        document.getElementById("chart").src = data.images.chart;
+        document.getElementById("chartBox").style.display = "block";
+    }
+}
+
+
+function setImage(id, src) {
+    document.getElementById(id).src = src || "";
+}
+
+
+async function loadHistory() {
+    try {
+        const response = await fetch("/history");
+        const records = await response.json();
+
+        const body = document.getElementById("historyBody");
+
+        if (!records.length) {
+            body.innerHTML =
+                "<tr><td colspan='8'>No records yet.</td></tr>";
+            return;
+        }
+
+        body.innerHTML = records.slice().reverse().map(r => `
+            <tr>
+                <td>${r.sample_id}</td>
+                <td>${(r.timestamp || "").slice(0,19).replace("T"," ")}</td>
+                <td>${r.D10 ?? "—"}</td>
+                <td>${r.D50 ?? "—"}</td>
+                <td>${r.D90 ?? "—"}</td>
+                <td>${r.mean_mm ?? "—"}</td>
+                <td>${r.particle_count ?? "—"}</td>
+                <td>${r.sediment_class || "—"}</td>
+            </tr>
+        `).join("");
+
+    } catch (error) {
+        console.log(error);
+    }
+}
+
+
+function exportCSV() {
+    window.open("/export/csv", "_blank");
+}
+
+
+function exportGeoJSON() {
+    window.open("/export/geojson", "_blank");
+}
+
+
+async function exportParticles() {
+    if (!lastSizes.length) {
+        showMessage(
+            "Run an analysis before exporting particle sizes.",
+            "error"
+        );
+        return;
+    }
+
+    const response = await fetch("/export/particles", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            sizes_mm: lastSizes
+        })
+    });
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "particle_sizes.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
+}
+
+
+function getGPS() {
+    if (!navigator.geolocation) {
+        showMessage("GPS is not available in this browser.", "error");
+        return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        position => {
+            document.getElementById("lat").value =
+                position.coords.latitude.toFixed(6);
+
+            document.getElementById("lon").value =
+                position.coords.longitude.toFixed(6);
+
+            showMessage("GPS position added.", "ok");
+        },
+        () => {
+            showMessage("Could not get GPS position.", "error");
+        }
+    );
+}
+
+
+loadHistory();
+</script>
+
+</body>
+</html>
